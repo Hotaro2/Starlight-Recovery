@@ -85,6 +85,7 @@ public:
 	bool IsComplete() const { return bComplete; }
 	float GetElapsed() const { return Elapsed; }
 	float GetHitFlash() const { return HitFlash; }
+	float GetShotFlash() const { return ShotFlash; }
 	int32 GetRecentGain() const { return GainTime > 0.f ? RecentGain : 0; }
 	int32 GetCrystalMarks() const { return CrystalMarks; }
 	const FString& GetNotice() const { return Notice; }
@@ -149,8 +150,6 @@ private:
 	void EndSupply();
 	void Reload();
 	void FinishReload();
-	void StartFire();
-	void StopFire();
 	void PreviousCategory();
 	void NextCategory();
 	void BuyFirst();
@@ -190,11 +189,12 @@ private:
 	float Elapsed = 0;
 	float NoticeTime = 0;
 	float HitFlash = 0;
+	float ShotFlash = 0;
 	float LastShotTime = -1;
 	float ReloadDuration = 0;
 	float FocusTime = 0;
 	float GainTime = 0;
-	bool bFireHeld = false;
+	bool bBlockHeldFire = false;
 	bool bSupplyHeld = false;
 	bool bPrecisionAim = false;
 	bool bShopOpen = false;

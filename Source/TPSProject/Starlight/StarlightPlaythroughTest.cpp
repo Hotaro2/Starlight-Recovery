@@ -182,12 +182,13 @@ namespace
 			case 4:
 				Aim(*Pilot, *PC, Entry->GetActorLocation());
 				if (Now - Last < .6f) { return false; }
-				Key(*PC, EKeys::LeftMouseButton, IE_Pressed);
+				Mouse(*PC, EKeys::LeftMouseButton, true);
 				Advance(Now);
 				return false;
 			case 5:
 				if (Pilot->GetAmmo() > 6 && Now - Last < 2.f) { return false; }
-				Key(*PC, EKeys::LeftMouseButton, IE_Released);
+				Mouse(*PC, EKeys::LeftMouseButton, false);
+				Test.TestTrue(TEXT("Left mouse alone keeps the wide view"), Pilot->FindComponentByClass<UCameraComponent>()->FieldOfView > 80.f);
 				Test.TestEqual(TEXT("Holding fire uses four rounds"), Pilot->GetAmmo(), 6);
 				Test.TestEqual(TEXT("Four unupgraded rounds leave the starting crystal at 4 HP"), Entry->GetHealth(), 4);
 				Test.TestEqual(TEXT("Unbroken crystal produces no energy"), Pilot->GetEnergy(), 0);
@@ -198,7 +199,16 @@ namespace
 				if (Now - Last < .16f) { return false; }
 				if (!bFractureCaptured) { Screenshot(TEXT("Starlight-Crystal-HP.png")); bFractureCaptured = true; }
 				if (Now - Last < .39f) { return false; }
-				Pilot->Fire();
+				Test.TestEqual(TEXT("Releasing the mouse stops fire"), Pilot->GetAmmo(), 6);
+				Mouse(*PC, EKeys::LeftMouseButton, true);
+				Mouse(*PC, EKeys::LeftMouseButton, false);
+				Step = 59;
+				Last = Now;
+				return false;
+			case 59:
+				if (Pilot->GetAmmo() == 6 && Now - Last < .35f) { return false; }
+				Test.TestEqual(TEXT("A quick tap fires one round"), Pilot->GetAmmo(), 5);
+				Test.TestTrue(TEXT("Each shot pulses the reticle"), Pilot->GetShotFlash() > 0.f);
 				if (bAudio)
 				{
 					Test.TestTrue(TEXT("Ice breaks with its own sound"),Playing(Pilot,TEXT("CrystalFracture"),TEXT("SW_IceBreak")));
@@ -213,6 +223,7 @@ namespace
 				return false;
 			case 60:
 				if (Now - Last < .32f) { return false; }
+				Test.TestEqual(TEXT("A quick tap does not start a burst"), Pilot->GetAmmo(), 5);
 				Test.TestTrue(TEXT("Starlight waits beyond the magnet radius"), Spark.IsValid() && !Spark->IsFlying());
 				Test.TestEqual(TEXT("Breaking ore at range gives no immediate credit"), Pilot->GetEnergy(), 0);
 				Last = Now;
@@ -428,6 +439,25 @@ namespace
 				if (Now - Last < .82f) { return false; }
 				Test.TestEqual(TEXT("Reload fills the expanded magazine"), Pilot->GetAmmo(), 14);
 				Test.TestFalse(TEXT("Reload finished"), Pilot->IsReloading());
+				PC->SetControlRotation(FRotator(70,0,0));
+				Mouse(*PC, EKeys::RightMouseButton, true);
+				Last = Now;
+				Step = 100;
+				return false;
+			case 100:
+				if (Now - Last < .4f) { return false; }
+				Test.TestTrue(TEXT("Right mouse zooms after closing research"), Pilot->FindComponentByClass<UCameraComponent>()->FieldOfView < 61.f);
+				Test.TestEqual(TEXT("Zoom alone does not fire"), Pilot->GetAmmo(), 14);
+				Mouse(*PC, EKeys::LeftMouseButton, true, true);
+				Last = Now;
+				Step = 101;
+				return false;
+			case 101:
+				if (Pilot->GetAmmo() > 12 && Now - Last < 1.f) { return false; }
+				Mouse(*PC, EKeys::LeftMouseButton, false, true);
+				Mouse(*PC, EKeys::RightMouseButton, false);
+				Test.TestEqual(TEXT("Held left mouse fires repeatedly during zoom"), Pilot->GetAmmo(), 12);
+				Test.TestTrue(TEXT("A missed shot also pulses the reticle"), Pilot->GetShotFlash() > 0.f);
 				Test.TestTrue(TEXT("Upper seam waits for its milestone"), HighSeam->IsSeamLocked());
 				Pilot->CollectEnergy(AStarlightCharacter::GreenhouseSeamGoal - Pilot->GetTotalEnergy());
 				Test.TestFalse(TEXT("Upper seam opens at 245"), HighSeam->IsSeamLocked());
@@ -635,6 +665,28 @@ namespace
 			const FKeyEvent Event(KeyCode,FModifierKeysState(),0,false,0,0);
 			Slate.ProcessKeyDownEvent(Event);
 			Slate.ProcessKeyUpEvent(Event);
+		}
+
+		void Mouse(APlayerController& PC, FKey Button, bool bDown, bool bAiming = false)
+		{
+			if (!FApp::CanEverRender())
+			{
+				Key(PC, Button, bDown ? IE_Pressed : IE_Released);
+				return;
+			}
+			UGameViewportClient* Client = GEngine->GameViewport;
+			const TSharedPtr<SWindow> Window = Client->GetWindow();
+			const TSharedPtr<SViewport> Viewport = Client->GetGameViewportWidget();
+			if (!Window || !Viewport) { Test.AddError(TEXT("No game viewport for mouse input")); return; }
+			const FGeometry& Geometry = Viewport->GetCachedGeometry();
+			const FVector2D Point = Geometry.LocalToAbsolute(Geometry.GetLocalSize() * .5f);
+			TSet<FKey> Buttons;
+			if (bAiming) { Buttons.Add(EKeys::RightMouseButton); }
+			if (bDown) { Buttons.Add(Button); }
+			const FPointerEvent Event(FSlateApplication::CursorPointerIndex, Point, Point, Buttons, Button, 0, FModifierKeysState());
+			FSlateApplication& Slate = FSlateApplication::Get();
+			if (bDown) { Slate.ProcessMouseButtonDownEvent(Window->GetNativeWindow(), Event); }
+			else { Slate.ProcessMouseButtonUpEvent(Event); }
 		}
 
 		static bool Click(FVector2D DesignPoint)

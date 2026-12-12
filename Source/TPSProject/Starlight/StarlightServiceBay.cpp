@@ -126,9 +126,9 @@ void AStarlightSite::SetDoorFraction(float Alpha)
 {
 	DoorFraction = FMath::Clamp(Alpha, 0.f, 1.f);
 	const float Slide = 335.f * FMath::SmoothStep(0.f, 1.f, DoorFraction);
-	for (const FDoorPanel& Panel : ServiceDoorParts)
+	for (const FDoorPanel& DoorPart : ServiceDoorParts)
 	{
-		Panel.Component->SetRelativeLocation(Panel.ClosedPosition + FVector(0, Panel.Side * Slide, 0));
+		DoorPart.Component->SetRelativeLocation(DoorPart.ClosedPosition + FVector(0, DoorPart.Side * Slide, 0));
 	}
 }
 

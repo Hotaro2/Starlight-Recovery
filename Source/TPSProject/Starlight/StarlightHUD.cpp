@@ -355,7 +355,7 @@ namespace
 		if (Ready) { UI.Label(187,Y+9,FString::Printf(TEXT("%d개 가능"),Ready),Mint,10,true,true); }
 		UI.PanelAt(24,Y+44,318,64,Panel,Stroke,10);
 		const TCHAR* Keys[] = {TEXT("WASD"),TEXT("Space"),TEXT("E"),TEXT("우클릭"),TEXT("좌클릭"),TEXT("R")};
-		const TCHAR* Actions[] = {TEXT("이동"),TEXT("점프"),TEXT("보급"),TEXT("조준"),TEXT("길게 발사"),TEXT("장전")};
+		const TCHAR* Actions[] = {TEXT("이동"),TEXT("점프"),TEXT("보급"),TEXT("줌"),TEXT("발사 / 연사"),TEXT("장전")};
 		const float Offsets[] = {36,130,264};
 		for (int32 I=0; I<6; ++I)
 		{
@@ -784,12 +784,13 @@ int32 SStarlightOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	}
 
 	const float Pulse = Pilot->GetHitFlash();
+	const float Shot = Pilot->GetShotFlash();
 	const FLinearColor Reticle = Pulse>.1f ? Mint : Snow;
 	for (const FVector2D& Axis : {FVector2D(1,0), FVector2D(-1,0), FVector2D(0,1), FVector2D(0,-1)})
 	{
 		const FVector2D Center(Mid,MidY);
-		const FVector2D Inner=Center+Axis*(5.f+Pulse*3);
-		const FVector2D Outer=Center+Axis*(11.f+Pulse*3);
+		const FVector2D Inner=Center+Axis*(5.f+Shot*4);
+		const FVector2D Outer=Center+Axis*(11.f+Shot*4);
 		UI.Line(Inner,Outer,Alpha(Night,.82f),3);
 		UI.Line(Inner,Outer,Reticle,1.4f);
 	}

@@ -238,7 +238,7 @@ void DrawTitle(const FDisplay& UI, float W, float H, const AStarlightCharacter& 
 		Constellation(UI,MX+50,Y-192,.8f,T);
 		const TCHAR* Keys[]={TEXT("W A S D"),TEXT("Space"),TEXT("우클릭"),TEXT("좌클릭"),TEXT("E"),TEXT("R"),TEXT("Tab")};
 		const TCHAR* Tips[]={TEXT("이동"),TEXT("점프  ·  공중에서 한 번 더 누르면 이단 점프"),
-			TEXT("정밀 조준"),TEXT("길게 눌러 결정 채집  ·  조각에 다가가 별빛 회수"),
+			TEXT("누르는 동안 확대 조준"),TEXT("한 번 누르면 발사  ·  누르고 있으면 자동 연사"),
 			TEXT("보급기 앞에서 길게 눌러 예비 셀 충전"),TEXT("예비 셀을 사용해 장전"),TEXT("장비 연구 열기  ·  원하는 장비를 클릭해 강화")};
 		for (int32 I=0; I<UE_ARRAY_COUNT(Keys); ++I)
 		{

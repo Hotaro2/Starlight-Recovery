@@ -230,8 +230,8 @@ void AStarlightCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAxis(TEXT("Horizontal"), this, &AStarlightCharacter::MoveRight);
 	Input->BindAxis(TEXT("Vertical"), this, &AStarlightCharacter::MoveForward);
 	Input->BindAction(TEXT("Jump"), IE_Pressed, this, &AStarlightCharacter::Jump);
-	Input->BindAction(TEXT("Fire"), IE_Pressed, this, &AStarlightCharacter::StartFire);
-	Input->BindAction(TEXT("Fire"), IE_Released, this, &AStarlightCharacter::StopFire);
+	// Preserve even a tap that starts and ends in a single frame.
+	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AStarlightCharacter::Fire);
 	Input->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &AStarlightCharacter::StartAim);
 	Input->BindKey(EKeys::RightMouseButton, IE_Released, this, &AStarlightCharacter::EndAim);
 	Input->BindKey(EKeys::LeftControl, IE_Pressed, this, &AStarlightCharacter::StartAim);
@@ -270,6 +270,7 @@ void AStarlightCharacter::Tick(float Delta)
 	}
 	if (!bComplete) { Elapsed += Delta; }
 	HitFlash = FMath::Max(0.f, HitFlash - Delta * 4.0f);
+	ShotFlash = FMath::Max(0.f, ShotFlash - Delta * 6.f);
 	NoticeTime -= Delta;
 	GainTime = FMath::Max(0.f, GainTime - Delta);
 	if (NoticeTime <= 0) { Notice.Reset(); }
@@ -306,7 +307,15 @@ void AStarlightCharacter::Tick(float Delta)
 	ComboTime = FMath::Max(0.f, ComboTime - Delta);
 	if (ComboTime == 0.f) { CrystalMarks = 0; }
 
-	if (bFireHeld && (Ammo > 0 || Cells > 0)) { Fire(); }
+	// Read the current button state instead of latching a pair of action callbacks.
+	// A press carried over from research must not fire when the menu closes.
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()); PC && !bShopOpen && !bComplete)
+	{
+		const bool bDown = PC->IsInputKeyDown(EKeys::LeftMouseButton);
+		const bool bPressed = PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+		if (!bDown || bPressed) { bBlockHeldFire = false; }
+		if (bDown && !bPressed && !bBlockHeldFire && (Ammo > 0 || Cells > 0)) { Fire(); }
+	}
 	FocusTime -= Delta;
 	if (FocusTime <= 0.f)
 	{
@@ -358,8 +367,6 @@ void AStarlightCharacter::StartAim() { bPrecisionAim = IsPlaying() && !bShopOpen
 void AStarlightCharacter::EndAim() { bPrecisionAim = false; }
 void AStarlightCharacter::StartSupply() { bSupplyHeld = IsPlaying() && !bShopOpen && !bComplete; }
 void AStarlightCharacter::EndSupply() { bSupplyHeld = false; SupplyTime = 0; }
-void AStarlightCharacter::StartFire() { bFireHeld = IsPlaying() && !bShopOpen && !bComplete; Fire(); }
-void AStarlightCharacter::StopFire() { bFireHeld = false; }
 
 void AStarlightCharacter::Jump()
 {
@@ -423,6 +430,7 @@ void AStarlightCharacter::Fire()
 	if (LastShotTime + .27f > Now) { return; }
 	LastShotTime = Now;
 	--Ammo;
+	ShotFlash = 1.f;
 	SetReloadLight(false);
 	if (UPlayerAnim* Animation = Cast<UPlayerAnim>(GetMesh()->GetAnimInstance()))
 	{
@@ -556,7 +564,7 @@ void AStarlightCharacter::ToggleShop()
 	bShopOpen = !bShopOpen;
 	EndAim();
 	EndSupply();
-	StopFire();
+	bBlockHeldFire = true;
 	if (APlayerController* PC = Cast<APlayerController>(GetController()))
 	{
 		PC->SetIgnoreMoveInput(bShopOpen);
@@ -651,7 +659,6 @@ void AStarlightCharacter::CompleteMission()
 	NextMusic->FadeOut(.5f,0.f);
 	EndAim();
 	EndSupply();
-	StopFire();
 	if (const AStarlightGameMode* Mode = GetStarlightMode(); Mode && Mode->GetSite()) { Mode->GetSite()->SetZone(3); }
 	GetWorldTimerManager().SetTimer(ResultsTimer, this, &AStarlightCharacter::ShowMissionResults, 2.75f, false);
 }
