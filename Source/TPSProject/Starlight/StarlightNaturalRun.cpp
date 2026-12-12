@@ -137,9 +137,9 @@ namespace
 			{
 				Log(TEXT("failure"),P); Test.AddError(TEXT("Run timed out or wallet mismatch")); return true;
 			}
-			const int32 Goals[]={40,P.ZoneGoal(0),P.GreenhouseSeamGoal,P.ZoneGoal(1),P.ZoneGoal(2)};
+			const int32 Milestones[]={P.EntrySeamGoal,P.ZoneGoal(0),P.GreenhouseSeamGoal,P.ZoneGoal(1),P.ZoneGoal(2)};
 			const TCHAR* Names[]={TEXT("seam"),TEXT("greenhouse"),TEXT("upper"),TEXT("reactor"),TEXT("shield")};
-			while (Stage<=5 && Total>=Goals[Stage-1]) { Log(Names[Stage-1],P); ++Stage; }
+			while (Stage<=5 && Total>=Milestones[Stage-1]) { Log(Names[Stage-1],P); ++Stage; }
 			if (At.Equals(LastPosition,3.) && T-LastMotion>45.f && !P.IsComplete())
 			{
 				Log(TEXT("blocked"),P); Test.AddError(TEXT("No movement for 45 seconds")); return true;
