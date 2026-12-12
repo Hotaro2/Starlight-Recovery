@@ -93,6 +93,8 @@ private:
 	TArray<TWeakObjectPtr<AStarlightCrystal>> EntrySeam;
 	TArray<TWeakObjectPtr<AStarlightCrystal>> UpperSeam;
 	TWeakObjectPtr<AStarlightCrystal> CoreCrystal;
+	TArray<TWeakObjectPtr<AStarlightCrystal>> ReactorBeds;
+	int32 ActiveBed = INDEX_NONE;
 	bool bEntrySeamOpen = false;
 	bool bUpperSeamOpen = false;
 	bool bCorePowered = false;
@@ -121,6 +123,8 @@ private:
 	UPROPERTY()
 	TObjectPtr<UPointLightComponent> SupplyLamp;
 	UPROPERTY()
+	TObjectPtr<UPointLightComponent> ReactorSupplyLamp;
+	UPROPERTY()
 	TObjectPtr<UPointLightComponent> CoreLamp;
 	UPROPERTY()
 	TArray<TObjectPtr<UStaticMeshComponent>> CollectorEmitters;
@@ -140,6 +144,8 @@ public:
 	bool IsAvailable() const { return !IsHidden() && Health > 0; }
 	bool IsCore() const { return bCore; }
 	int32 GetRoomIndex() const { return Zone; }
+	bool IsCharged() const { return bCharged; }
+	void SetCharged(bool bActive);
 	bool IsDense() const { return bDense; }
 	bool IsSeamLocked() const { return bSeamLocked; }
 	int32 GetHealth() const { return Health; }
@@ -169,6 +175,7 @@ private:
 	int32 Reward = 5;
 	int32 Zone = 0;
 	bool bCore = false;
+	bool bCharged = false;
 	bool bDense = false;
 	bool bSeamLocked = false;
 };

@@ -1,5 +1,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
+// Focused boundary and presentation fixtures inject milestone values. Never
+// use this test for progression timings. NaturalRun starts at zero.
+
 #include "StarlightGame.h"
 #include "StarlightSite.h"
 #include "Camera/CameraComponent.h"
@@ -248,7 +251,7 @@ namespace
 				if (Now - Last < .85f) { return false; }
 				Test.TestFalse(TEXT("The collected spark is consumed"), Spark.IsValid());
 				if (bAudio) { Test.TestTrue(TEXT("Return sound on arrival"),bHeardReturn); }
-				Test.TestEqual(TEXT("Picking up the fragment grants five energy"), Pilot->GetEnergy(), 5);
+				Test.TestEqual(TEXT("Picking up the fragment grants four energy"), Pilot->GetEnergy(), 4);
 				Pilot->CollectEnergy(90);
 				Test.TestTrue(TEXT("Entry rich seam opens at forty cumulative energy"), !LowSeam->IsSeamLocked());
 				Test.TestTrue(TEXT("First output purchase"), Pilot->BuyUpgrade(PowerIndex));
@@ -271,12 +274,12 @@ namespace
 				return false;
 			case 70:
 				if (Now - Last < .7f) { return false; }
-				Test.TestEqual(TEXT("No cable lights at 114 cumulative energy"), Site->GetPoweredCablePairs(), 0);
+				Test.TestEqual(TEXT("No cable lights below the greenhouse threshold"), Site->GetPoweredCablePairs(), 0);
 				Test.TestTrue(TEXT("The closed service gate blocks the player capsule"), BlocksGate(*World, *Pilot, 1070));
 				Pilot->CollectEnergy(1);
-				Test.TestEqual(TEXT("115 lifetime energy begins the greenhouse sequence"), Pilot->GetZone(), 1);
+				Test.TestEqual(TEXT("200 lifetime energy begins the greenhouse sequence"), Pilot->GetZone(), 1);
 				Test.TestEqual(TEXT("Only the nearest pair powers on at the threshold"), Site->GetPoweredCablePairs(), 1);
-				Test.TestTrue(TEXT("The spent balance is below the lifetime threshold"), Pilot->GetEnergy() < 115);
+				Test.TestTrue(TEXT("The spent balance is below the lifetime threshold"), Pilot->GetEnergy() < Pilot->ZoneGoal(0));
 				Last = Now;
 				Step = 71;
 				return false;
@@ -337,7 +340,7 @@ namespace
 				Aim(*Pilot,*PC,GardenOre->GetActorLocation());
 				if (Now - Last < 1.58f) { return false; }
 				Pilot->Fire();
-				Test.TestEqual(TEXT("Root-covered ore takes a normal mining hit"), GardenOre->GetHealth(),28);
+				Test.TestEqual(TEXT("Root-covered ore takes a normal mining hit"), GardenOre->GetHealth(),56);
 				Test.TestTrue(TEXT("Mining reveals the first fault beneath the roots"), GardenOre->VisibleFaults()==1);
 				Step = 77;
 				Last = Now;
@@ -355,10 +358,11 @@ namespace
 				return false;
 			case 79:
 				if (Now - Last < .32f) { return false; }
+				if (Pilot->IsReloading()) { return false; }
 				Pilot->Fire();
-				if (++GardenShots < 3) { Last = Now; return false; }
+				if (++GardenShots < 6) { Last = Now; return false; }
 				if (bAudio) { Test.TestTrue(TEXT("Vine break audio"),Playing(Pilot,TEXT("CrystalFracture"),TEXT("SW_VineBreak"))); }
-				Test.TestFalse(TEXT("Four upgraded hits break the rootbound crystal"), GardenOre->IsAvailable());
+				Test.TestFalse(TEXT("Seven upgraded hits break the rootbound crystal"), GardenOre->IsAvailable());
 				BrokenAt = Now;
 				Pilot->CollectEnergy(50);
 				Key(*PC, EKeys::Tab, IE_Pressed);
@@ -381,7 +385,7 @@ namespace
 				const int32 Category = Step-91;
 				if (FApp::CanEverRender())
 				{
-					Test.TestTrue(TEXT("Research tab responds to a mouse click"),Click({283,230.0+Category*57}));
+					Test.TestTrue(TEXT("Research tab responds to a mouse click"),Click({283,221.0+Category*41}));
 					Test.TestEqual(TEXT("Research tab selects the requested category"),Pilot->GetCategory(),Category);
 					Screenshot(*FString::Printf(TEXT("Starlight-UI-Research-%d.png"),Category+1));
 				}
@@ -392,7 +396,7 @@ namespace
 				if (Now - Last < .12f) { return false; }
 				if (FApp::CanEverRender())
 				{
-					Test.TestTrue(TEXT("Slate handles a click on the cell equipment tab"), Click({283, 453}));
+					Test.TestTrue(TEXT("Slate handles a click on the cell equipment tab"), Click({283, 385}));
 					Test.TestEqual(TEXT("Click selects the cell equipment tab"), Pilot->GetCategory(), 4);
 					Test.TestTrue(TEXT("Slate handles a click on the capacity card"), Click({515, 238}));
 				}
@@ -432,7 +436,7 @@ namespace
 				Key(*PC, EKeys::R, IE_Released);
 				Test.TestTrue(TEXT("R starts timed reload"), Pilot->IsReloading());
 				Screenshot(TEXT("Starlight-UI-Reload.png"));
-				Test.TestEqual(TEXT("Reload spends one spare cell"), Pilot->GetCells(), 2);
+				Test.TestEqual(TEXT("Reload spends one spare cell"), Pilot->GetCells(), 1);
 				Advance(Now);
 				return false;
 			case 11:
@@ -460,8 +464,18 @@ namespace
 				Test.TestTrue(TEXT("A missed shot also pulses the reticle"), Pilot->GetShotFlash() > 0.f);
 				Test.TestTrue(TEXT("Upper seam waits for its milestone"), HighSeam->IsSeamLocked());
 				Pilot->CollectEnergy(AStarlightCharacter::GreenhouseSeamGoal - Pilot->GetTotalEnergy());
-				Test.TestFalse(TEXT("Upper seam opens at 245"), HighSeam->IsSeamLocked());
-				Pilot->CollectEnergy(374 - Pilot->GetTotalEnergy());
+				Test.TestFalse(TEXT("Upper seam opens at 500"), HighSeam->IsSeamLocked());
+				Pilot->CollectEnergy(Pilot->ZoneGoal(1)-1 - Pilot->GetTotalEnergy());
+				Test.TestTrue(TEXT("Reserve upgrade for the core"),Pilot->BuyUpgrade(static_cast<int32>(EStarlightUpgrade::Reserve)));
+				Pilot->SetActorLocation({1580,-790,99});
+				Key(*PC,EKeys::E,IE_Pressed);
+				Step=102;
+				Last=Now;
+				return false;
+			case 102:
+				if (Now-Last<3.25f) { return false; }
+				Key(*PC,EKeys::E,IE_Released);
+				Test.TestEqual(TEXT("Stocked before reactor"),Pilot->GetCells(),4);
 				Pilot->SetActorLocation({2630, -8, 99});
 				PC->SetControlRotation(FRotator::ZeroRotator);
 				Last = Now;
@@ -474,9 +488,9 @@ namespace
 				return false;
 			case 80:
 				if (Now - Last < .65f) { return false; }
-				Test.TestTrue(TEXT("At 374 the reactor is inaccessible"), Pilot->GetZone()==1 && BlocksGate(*World,*Pilot,3500));
+				Test.TestTrue(TEXT("At 1199 the reactor is inaccessible"), Pilot->GetZone()==1 && BlocksGate(*World,*Pilot,3500));
 				Pilot->CollectEnergy(1);
-				Test.TestEqual(TEXT("375 starts the reactor"), Pilot->GetZone(), 2);
+				Test.TestEqual(TEXT("1200 starts the reactor"), Pilot->GetZone(), 2);
 				Advance(Now);
 				return false;
 			case 81:
@@ -515,7 +529,7 @@ namespace
 					Pilot->AddMovementInput(FVector::ForwardVector);
 					return false;
 				}
-				Pilot->CollectEnergy(579 - Pilot->GetTotalEnergy());
+				Pilot->CollectEnergy(Pilot->ZoneGoal(2)-1 - Pilot->GetTotalEnergy());
 				Last = Now;
 				Step = 12;
 				return false;
@@ -523,9 +537,9 @@ namespace
 				Aim(*Pilot, *PC, Core->GetActorLocation());
 				if (Now - Last < .75f) { return false; }
 				if (bAudio) { CheckMusic(Pilot,TEXT("SW_DynamoPulse")); }
-				Test.TestTrue(TEXT("579 still protects the targeted core"), Pilot->GetFocusedCrystal() == Core.Get() && Core->IsSeamLocked() && Site->IsShieldVisible());
+				Test.TestTrue(TEXT("2999 still protects the targeted core"), Pilot->GetFocusedCrystal() == Core.Get() && Core->IsSeamLocked() && Site->IsShieldVisible());
 				Pilot->Fire();
-				Test.TestEqual(TEXT("The shield prevents damage"), Core->GetHealth(), 96);
+				Test.TestEqual(TEXT("The shield prevents damage"), Core->GetHealth(), 640);
 				Screenshot(TEXT("Starlight-Reactor-Shield.png"));
 				Last = Now;
 				Step = 85;
@@ -533,7 +547,7 @@ namespace
 			case 85:
 				if (Now - Last < .65f) { return false; }
 				Pilot->CollectEnergy(1);
-				Test.TestFalse(TEXT("Core shield releases at 580"), Core->IsSeamLocked());
+				Test.TestFalse(TEXT("Core shield releases at 3000"), Core->IsSeamLocked());
 				Advance(Now);
 				return false;
 			case 86:
@@ -553,16 +567,21 @@ namespace
 				if (Now - Last < .30f) { return false; }
 				if (Pilot->IsComplete())
 				{
-					Test.TestEqual(TEXT("Ten upgraded rounds clear the reactor"), CoreShots, 10);
+					Test.TestEqual(TEXT("Upgraded rounds clear the reactor"), CoreShots, 64);
 					if (bAudio) { Test.TestTrue(TEXT("Core gets its own finale"),Playing(Pilot,TEXT("CrystalFracture"),TEXT("SW_CoreBloom"))); }
 					Test.TestFalse(TEXT("The nova is unobstructed"), Pilot->AreResultsReady());
 					Screenshot(TEXT("Starlight-Reactor-Nova.png"));
 					Advance(Now);
 					return false;
 				}
-				if (CoreShots == 10)
+				if (Pilot->IsReloading()) { return false; }
+				if (Pilot->GetAmmo()==0 && Pilot->GetCells()==0)
 				{
-					Test.AddError(TEXT("The reactor did not complete after ten upgraded pulse shots."));
+					Test.AddError(TEXT("Fixture ran out of cells")); return true;
+				}
+				if (CoreShots == 64)
+				{
+					Test.AddError(TEXT("The reactor did not complete after 64 upgraded pulse shots."));
 					return true;
 				}
 				Pilot->Fire();
@@ -590,7 +609,7 @@ namespace
 				Advance(Now);
 				return false;
 			default:
-				if (Now - BrokenAt < 12.2f) { return false; }
+				if (Now - BrokenAt < 18.2f) { return false; }
 				Test.TestTrue(TEXT("Regrowth restores the service crystal"), Entry->IsAvailable());
 				Test.TestEqual(TEXT("Regrowth clears every fracture"), Entry->VisibleFaults(), 0);
 				Test.TestTrue(TEXT("Rootbound ore also regrows intact"), GardenOre->IsAvailable() && GardenOre->VisibleFaults() == 0);
@@ -757,7 +776,7 @@ namespace
 	};
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStarlightPlaythroughTest, "TPSProject.Starlight.Playthrough",
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FStarlightPlaythroughTest, "TPSProject.Starlight.MilestoneFixtures",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
 bool FStarlightPlaythroughTest::RunTest(const FString& Parameters)

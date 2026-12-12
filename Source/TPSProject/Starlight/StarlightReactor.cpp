@@ -109,6 +109,7 @@ void AStarlightSite::SetReactorZone(int32 NewZone)
 	if (NewZone == 0)
 	{
 		bReactorStarted = false;
+		ReactorSupplyLamp->SetIntensity(0);
 		ReactorDoorTime = 0;
 		NovaAge = ShieldAge = -1.f;
 		Shield->SetVisibility(true);
@@ -194,9 +195,20 @@ void AStarlightSite::UpdateReactor(float DeltaSeconds)
 	{
 		ReactorDoorTime = FMath::Min(ReactorDoorTime+DeltaSeconds, ReactorDoorDuration);
 		UpdateShutters();
+		if (IsReactorOpen()) { ReactorSupplyLamp->SetIntensity(900); }
 	}
 	const float Speed = NovaAge >= 0 ? 1.7f : (bCorePowered ? 1.1f : .48f);
 	RotorAngle = FMath::Fmod(RotorAngle+Speed*DeltaSeconds, UE_TWO_PI);
+	// Each quarter-turn powers one group of three. Keep ordinary beds mineable.
+	const int32 Bed = FMath::Clamp(FMath::FloorToInt(RotorAngle * 4.f / UE_TWO_PI), 0, 3);
+	if (IsReactorOpen() && ActiveBed != Bed && NovaAge < 0.f)
+	{
+		ActiveBed = Bed;
+		for (int32 I=0; I<ReactorBeds.Num(); ++I)
+		{
+			if (ReactorBeds[I].IsValid()) { ReactorBeds[I]->SetCharged(I/3 == Bed); }
+		}
+	}
 	for (int32 I=0; I<Rotors.Num(); ++I)
 	{
 		const FQuat Tilt(FVector::UpVector, I ? -.32f : .18f);

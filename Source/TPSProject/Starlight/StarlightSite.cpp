@@ -19,7 +19,7 @@
 
 namespace
 {
-	const FVector SupplyPositions[] = {{-725, -725, 0}, {1580, -790, 0}};
+	const FVector SupplyPositions[] = {{-725, -725, 0}, {1580, -790, 0}, {3820, -805, 0}};
 	const FVector CollectorPositions[] = {{-590, 755, 0}, {1755, 594, 0}};
 }
 
@@ -90,6 +90,7 @@ AStarlightSite::AStarlightSite()
 		UPointLightComponent* L = Lamp(FString::Printf(TEXT("SupplyLantern_%d"), Index), P + FVector(0, 0, 87),
 			FColor(75, 192, 255), Index == 0 ? 900 : 0, 325);
 		if (Index == 1) { SupplyLamp = L; }
+		if (Index == 2) { ReactorSupplyLamp = L; }
 	}
 
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(CollectorPositions); ++Index)
@@ -110,6 +111,18 @@ AStarlightSite::AStarlightSite()
 	BuildReactor();
 	Piece(TEXT("CoreRamp"), TEXT("Cube"), TEXT("M_ReactorAlloy"), {4410, 0, 67}, {650, 470, 38}, {13.5, 0, 0});
 	Piece(TEXT("CoreDeck"), TEXT("Cube"), TEXT("M_ReactorIron"), {5160, 0, 128}, {1000, 795, 44});
+	// Side ramps connect the raised core deck to both active mining lanes.
+	for (int32 Side : {-1,1})
+	{
+		const FRotator Slope(0,0,Side*26.565);
+		Piece(FString::Printf(TEXT("RecoveryRamp_%d"),Side),TEXT("Cube"),TEXT("M_ReactorAlloy"),
+			{4900,Side*527.,63},{475,344,21},Slope);
+		for (int32 Edge : {-1,1})
+		{
+			Piece(FString::Printf(TEXT("RampTrim_%d_%d"),Side,Edge),TEXT("Cube"),TEXT("M_Amber"),
+				{4900.+Edge*214,Side*532.,74},{7,342,3},Slope,false);
+		}
+	}
 	Piece(TEXT("CoreDeckTrim"), TEXT("SM_Ring"), TEXT("M_Amber"), {5290, 0, 154}, {505, 505, 8},
 		FRotator::ZeroRotator, false);
 	Piece(TEXT("CoreHousing"), TEXT("SM_Pad"), TEXT("M_ReactorAlloy"), {5290, 0, 170}, {321, 321, 40},
@@ -125,7 +138,7 @@ AStarlightSite::AStarlightSite()
 	Piece(TEXT("TerraceExit"), TEXT("Cube"), TEXT("M_Verdigris"), {3220, 539, 76}, {260, 630, 33}, {0, 0, -15});
 	Piece(TEXT("TerraceGuide"), TEXT("Cube"), TEXT("M_Mint"), {2720, 954, 182}, {1030, 8, 5},
 		FRotator::ZeroRotator, false);
-	Sign(TEXT("UpperSeamSign"), TEXT("고농축 광맥  ·  누적 245"), {2700, 763, 429},
+	Sign(TEXT("UpperSeamSign"), TEXT("고농축 광맥  ·  누적 500"), {2700, 763, 429},
 		{0, -90, 0}, FColor(155, 255, 208), 33);
 	Piece(TEXT("EntrySeamBed"), TEXT("SM_Pad"), TEXT("M_Panel"), {783, 651, 8}, {482, 510, 16},
 		FRotator::ZeroRotator, false);
@@ -383,7 +396,7 @@ int32 AStarlightSite::SupplyNear(const FVector& Position, int32 Zone) const
 {
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(SupplyPositions); ++Index)
 	{
-		if (Zone >= Index && (Index == 0 || IsGreenhouseOpen()) && FVector::DistSquared(Position, GetTransform().TransformPosition(SupplyPositions[Index])) < FMath::Square(219.0))
+		if (Zone >= Index && (Index == 0 || (Index == 1 ? IsGreenhouseOpen() : IsReactorOpen())) && FVector::DistSquared(Position, GetTransform().TransformPosition(SupplyPositions[Index])) < FMath::Square(219.0))
 		{
 			return Index;
 		}
@@ -401,8 +414,8 @@ void AStarlightSite::SpawnCrystals()
 		{{3810, 440, 91}, {3915, 567, 60}, {4008, 482, 108}, {3970, -529, 73}, {4085, -649, 101}, {4183, -534, 73},
 		 {4680, 650, 80}, {4780, 737, 99}, {4890, 651, 81}, {4882, -650, 89}, {5008, -711, 107}, {5105, -642, 72}}
 	};
-	const int32 Integrity[] = {20, 38, 62};
-	const int32 Energy[] = {5, 12, 26};
+	const int32 Integrity[] = {20, 66, 202};
+	const int32 Energy[] = {4, 10, 16};
 	for (int32 Room = 0; Room < 3; ++Room)
 	{
 		for (int32 Index = 0; Index < UE_ARRAY_COUNT(Beds[0]); ++Index)
@@ -411,6 +424,7 @@ void AStarlightSite::SpawnCrystals()
 			const FRotator Rotation(0, Index * 27 + Room * 17, 0);
 			AStarlightCrystal* Crystal = GetWorld()->SpawnActor<AStarlightCrystal>(P, Rotation);
 			if (Crystal) { Crystal->Initialize(Room, Integrity[Room], Energy[Room], false); }
+			if (Room == 2) { ReactorBeds.Add(Crystal); }
 		}
 	}
 	const FVector EntryDeposits[] = {{697, 489, 78}, {771, 618, 80}, {909, 663, 89}, {768, 808, 79}};
@@ -421,7 +435,7 @@ void AStarlightSite::SpawnCrystals()
 		if (AStarlightCrystal* Crystal = GetWorld()->SpawnActor<AStarlightCrystal>(
 			GetTransform().TransformPosition(Deposit), FRotator(0, 25, 0)))
 		{
-			Crystal->Initialize(0, 27, 11, false, true, true);
+			Crystal->Initialize(0, 36, 9, false, true, true);
 			EntrySeam.Add(Crystal);
 		}
 	}
@@ -430,7 +444,7 @@ void AStarlightSite::SpawnCrystals()
 		if (AStarlightCrystal* Crystal = GetWorld()->SpawnActor<AStarlightCrystal>(
 			GetTransform().TransformPosition(Deposit), FRotator(0, -26, 0)))
 		{
-			Crystal->Initialize(1, 54, 27, false, true, true);
+			Crystal->Initialize(1, 120, 22, false, true, true);
 			UpperSeam.Add(Crystal);
 		}
 	}
@@ -438,7 +452,7 @@ void AStarlightSite::SpawnCrystals()
 		GetTransform().TransformPosition({5290, 0, CoreHeight}), FRotator(0, 18, 0));
 	if (Core)
 	{
-		Core->Initialize(2, 96, 0, true, false, true);
+		Core->Initialize(2, 640, 0, true, false, true);
 		CoreCrystal = Core;
 	}
 }
@@ -503,8 +517,17 @@ void AStarlightCrystal::Initialize(int32 InZone, int32 InHealth, int32 InEnergy,
 const TCHAR* AStarlightCrystal::GetMineralName() const
 {
 	if (bCore) { return TEXT("발전실 핵 결정"); }
+	if (bCharged) { return TEXT("공명 발전석 ×2"); }
 	if (bDense) { return TEXT("고농축 광맥"); }
 	return Zone == 0 ? TEXT("얼음 결정") : (Zone == 1 ? TEXT("온실 결정") : TEXT("발전석"));
+}
+
+void AStarlightCrystal::SetCharged(bool bActive)
+{
+	if (bCharged == bActive) { return; }
+	bCharged = bActive;
+	Plinth->SetMaterial(0, StarlightArt::Material(bActive ? TEXT("M_Plasma") : TEXT("M_Frame")));
+	RestoreMaterial();
 }
 
 void AStarlightCrystal::SetSeamReady()
@@ -539,7 +562,7 @@ void AStarlightCrystal::RestoreMaterial()
 		const TCHAR* Warm[] = {TEXT("M_CopperTube"), TEXT("M_SafetyPaint"), TEXT("M_WorkLight")};
 		for (int32 I = 0; I < UE_ARRAY_COUNT(Slots); ++I)
 		{
-			const TCHAR* Tint = (bDense || Zone == 2) ? Warm[I] : (Zone == 1 ? Green[I] : Slots[I]);
+			const TCHAR* Tint = bCharged ? (I==0 ? TEXT("M_IonWake") : TEXT("M_StarLine")) : (bDense || Zone == 2) ? Warm[I] : (Zone == 1 ? Green[I] : Slots[I]);
 			Body->SetMaterialByName(Slots[I], StarlightArt::Material(bSeamLocked ? TEXT("M_Offline") : Tint));
 		}
 		UpdateFaults();
@@ -577,7 +600,7 @@ void AStarlightCrystal::ReceivePulse(AStarlightCharacter& Player, int32 Strength
 	Player.CrystalBroken(this);
 	if (!bCore)
 	{
-		GetWorldTimerManager().SetTimer(RegrowHandle, this, &AStarlightCrystal::Regrow, bDense ? 20.0f : 12.0f);
+		GetWorldTimerManager().SetTimer(RegrowHandle, this, &AStarlightCrystal::Regrow, Player.RegrowSeconds(bDense));
 	}
 }
 

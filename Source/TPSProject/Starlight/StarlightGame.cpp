@@ -37,25 +37,38 @@ namespace
 		{TEXT("광맥 탐지"), TEXT("가까운 고농축 광맥을 벽 너머로 표시합니다."), 34, 4, 0, 2},
 		{TEXT("셀 용량"), TEXT("셀 하나로 더 오래 채집할 수 있습니다."), 15, 6, 3, 5},
 		{TEXT("장전 속도"), TEXT("새 셀을 끼우는 시간이 짧아집니다."), 12, 5, 3, 4},
-		{TEXT("셀 보관대"), TEXT("보급기에서 더 많은 예비 셀을 챙길 수 있습니다."), 12, 4, 2, 3}
+		{TEXT("셀 보관대"), TEXT("보급기에서 더 많은 예비 셀을 챙길 수 있습니다."), 12, 4, 2, 3},
+		{TEXT("광선 가속"), TEXT("광선의 발사 간격을 단축합니다."), 24, 5, 2, 4},
+		{TEXT("임계 공명"), TEXT("일정 확률로 직접 맞힌 결정에 두 배의 타격을 줍니다."), 44, 4, 0, 3},
+		{TEXT("셀 재생"), TEXT("보관대에 빈자리가 있으면 예비 셀을 한 개씩 복구합니다."), 42, 4, 1, 3},
+		{TEXT("결정 재생 촉진"), TEXT("앞으로 깨는 일반 결정과 고농축 광맥이 빨리 자랍니다."), 21, 4, 1, 3},
+		{TEXT("에너지 복제"), TEXT("일정 확률로 조각의 에너지를 두 배로 복제합니다."), 63, 4, 0, 2},
+		{TEXT("과충전"), TEXT("조각 6개를 회수하면 잠시 결정 채집량이 50% 늘어납니다."), 78, 3, 0, 1, 500},
+		{TEXT("궤도 드론"), TEXT("가까운 결정을 자동 채집합니다. 핵은 직접 파괴하세요."), 125, 4, 0, 1, 500},
+		{TEXT("발전실 증폭기"), TEXT("정비실 수집기와 온실 중계기의 생산량을 함께 높입니다."), 185, 3, 0, 0, 0, EStarlightUpgrade::Collector}
 	};
 	static_assert(UE_ARRAY_COUNT(Catalogue) == static_cast<int32>(EStarlightUpgrade::Count));
-	const int32 Goals[] = {115, 375, 580};
+	const int32 Goals[] = {200, 1200, 3000};
 	constexpr int32 NumZoneGates = 2;
 	constexpr float SupplySeconds = 1.0f;
 	constexpr float HarvestInterval = 5.0f;
 	constexpr int32 RankPricePercent = 156;
 
+	float ShotInterval(int32 Rank) { return .27f - .024f * Rank; }
+	int32 CellPeriod(int32 Rank) { return 35 - 5*Rank; }
+	int32 DronePower(int32 Rank) { return 4 + 4*Rank; }
+	int32 SurgeDuration(int32 Rank) { return 5 + 3*Rank; }
+	constexpr int32 SurgeGoal = 6;
 	int32 PulsePower(int32 Rank) { return 4 + Rank * 2; }
 	int32 ArcTargets(int32 Rank) { return Rank == 0 ? 0 : 1 + Rank / 2; }
 	int32 ArcRange(int32 Rank) { return 158 + Rank * 32; }
 	int32 PierceTargets(int32 Rank) { return Rank == 0 ? 0 : 1 + Rank / 3; }
 	int32 PierceStrength(int32 Rank) { return 45 + Rank * 11; }
-	int32 YieldBoost(int32 Rank) { return Rank * 15; }
-	int32 ChainReward(int32 Rank) { return Rank == 0 ? 0 : 6 + Rank * 4; }
+	int32 YieldBoost(int32 Rank) { return Rank * 12; }
+	int32 ChainReward(int32 Rank) { return Rank == 0 ? 0 : 3 + Rank * 2; }
 	float ComboWindow(int32 Rank) { return 3.0f + Rank * .85f; }
 	int32 CollectorYield(int32 Rank) { return Rank == 0 ? 0 : 1 + Rank; }
-	int32 RelayYield(int32 Rank) { return Rank == 0 ? 0 : 1 + Rank * 2; }
+	int32 RelayYield(int32 Rank) { return Rank == 0 ? 0 : 1 + Rank * 3; }
 	int32 SyncSeconds(int32 Rank) { return Rank == 0 ? 0 : 3 + Rank * 2; }
 	int32 BoostSpeed(int32 Rank) { return Rank == 0 ? 0 : 190 + Rank * 78; }
 
@@ -114,6 +127,16 @@ AStarlightCharacter::AStarlightCharacter()
 	RecoveryFlask->SetCanEverAffectNavigation(false);
 	static ConstructorHelpers::FObjectFinder<USoundWave> Chime(TEXT("/Game/Starlight/Audio/SW_OrbitalArrival.SW_OrbitalArrival"));
 	ArrivalSound = Chime.Object;
+	DroneBody = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("OrbitDrone"));
+	DroneRing = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("OrbitHalo"));
+	DroneBody->SetupAttachment(RootComponent);
+	DroneRing->SetupAttachment(DroneBody);
+	for (auto* Part : {DroneBody.Get(), DroneRing.Get()})
+	{
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetCastShadow(false);
+		Part->SetVisibility(false);
+	}
 	InitializeSoundscape();
 	Upgrades.Init(0, static_cast<int32>(EStarlightUpgrade::Count));
 }
@@ -139,7 +162,15 @@ FVector AStarlightCharacter::GetFlaskIntake() const
 void AStarlightCharacter::ReceiveFragment(int32 Amount)
 {
 	if (!IsPlaying() || bComplete || Amount <= 0) { return; }
+	++Fragments;
+	RecoveredTotal += Amount;
 	CollectEnergy(Amount);
+	const int32 Rank = Level(EStarlightUpgrade::Surge);
+	if (Rank && SurgeTime <= 0.f && ++SurgeCharge >= SurgeGoal)
+	{
+		SurgeTime = SurgeDuration(Rank);
+		SurgeCharge = 0;
+	}
 	ReturnVoice->Play();
 	RecoveryFlask->SetMaterialByName(TEXT("M_StarLine"), StarlightArt::Material(TEXT("M_Flash")));
 	GetWorldTimerManager().SetTimer(FlaskPulseTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
@@ -169,6 +200,12 @@ void AStarlightCharacter::BeginPlay()
 		CellIndicator->SetRelativeScale3D({.25f, .12f, .09f});
 	}
 	MountFlask();
+	DroneBody->SetStaticMesh(StarlightArt::Primitive(TEXT("Sphere")));
+	DroneBody->SetMaterial(0, StarlightArt::Material(TEXT("M_StarLine")));
+	DroneBody->SetRelativeScale3D(FVector(.16));
+	DroneRing->SetStaticMesh(StarlightArt::Mesh(TEXT("SM_Ring")));
+	DroneRing->SetMaterial(0, StarlightArt::Material(TEXT("M_Mint")));
+	DroneRing->SetRelativeScale3D({2.1,2.1,.25});
 	SetReloadLight(false);
 	Camera->SetFieldOfView(81.f);
 	if (const auto* Mode = GetStarlightMode(); Mode && UGameplayStatics::HasOption(Mode->OptionsString, TEXT("Retry")))
@@ -327,18 +364,83 @@ void AStarlightCharacter::Tick(float Delta)
 		FocusedCrystal = Cast<AStarlightCrystal>(Focus.GetActor());
 	}
 
-	if (!bComplete && Level(EStarlightUpgrade::Collector) > 0)
+	if (!bComplete) { UpdateAutomation(Delta); }
+}
+
+int32 AStarlightCharacter::HarvestAmount() const
+{
+	const int32 Base = CollectorYield(Level(EStarlightUpgrade::Collector)) + RelayYield(Level(EStarlightUpgrade::Relay));
+	return FMath::RoundToInt(Base * (1.f + .35f * Level(EStarlightUpgrade::Amplifier)));
+}
+
+float AStarlightCharacter::RegrowSeconds(bool bDense) const
+{
+	return (bDense ? 30.f : 18.f) * (1.f - .12f * Level(EStarlightUpgrade::Regrowth));
+}
+
+float AStarlightCharacter::GetRegenProgress() const
+{
+	return RegenTime / CellPeriod(Level(EStarlightUpgrade::Regen));
+}
+
+void AStarlightCharacter::UpdateAutomation(float Delta)
+{
+	SurgeTime = FMath::Max(0.f, SurgeTime - Delta);
+	const int32 Regen = Level(EStarlightUpgrade::Regen);
+	if (Regen && Cells < ReserveSize())
 	{
-		AutoTime += Delta * (SyncTime > 0 ? 2.f : 1.f);
-		if (AutoTime >= HarvestInterval)
+		RegenTime += Delta;
+		if (RegenTime >= CellPeriod(Regen))
 		{
-			AutoTime -= HarvestInterval;
-			CollectEnergy(CollectorYield(Level(EStarlightUpgrade::Collector)) + RelayYield(Level(EStarlightUpgrade::Relay)));
-			if (Mode && Mode->GetSite())
-			{
-				Mode->GetSite()->ShowHarvest(Level(EStarlightUpgrade::Relay) > 0);
-			}
+			RegenTime = 0;
+			++Cells;
+			if (Cells == ReserveSize()) { SupplyTime = 0; }
 		}
+	}
+	else { RegenTime = 0; }
+	if (Level(EStarlightUpgrade::Drone)) { UpdateDrone(Delta); }
+	if (!Level(EStarlightUpgrade::Collector)) { return; }
+	AutoTime += Delta * (SyncTime > 0 ? 2.f : 1.f);
+	if (AutoTime < HarvestInterval) { return; }
+	AutoTime -= HarvestInterval;
+	const int32 Produced = HarvestAmount();
+	PassiveTotal += Produced;
+	CollectEnergy(Produced);
+	if (const auto* Mode = GetStarlightMode(); Mode && Mode->GetSite())
+	{
+		Mode->GetSite()->ShowHarvest(Level(EStarlightUpgrade::Relay) > 0);
+	}
+}
+
+void AStarlightCharacter::UpdateDrone(float Delta)
+{
+	const float Angle = Elapsed * 1.45f;
+	DroneBody->SetRelativeLocation({80*FMath::Cos(Angle), -45+70*FMath::Sin(Angle), 110+10*FMath::Sin(Angle*2)});
+	DroneRing->SetRelativeRotation(FRotator(32, Elapsed*125, 0));
+	DroneTime -= Delta;
+	if (DroneTime > 0.f) { return; }
+	DroneTime = .35f;
+	const FVector Origin = DroneBody->GetComponentLocation();
+	const int32 Rank = Level(EStarlightUpgrade::Drone);
+	double Closest = FMath::Square(540.0 + 60*Rank);
+	AStarlightCrystal* Pick = nullptr;
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(OrbitDrone), false, this);
+	for (TActorIterator<AStarlightCrystal> It(GetWorld()); It; ++It)
+	{
+		if (It->IsCore() || !It->IsAvailable() || It->IsSeamLocked() || It->GetRoomIndex() > Zone) { continue; }
+		const double Distance = FVector::DistSquared(Origin, It->GetActorLocation());
+		if (Distance >= Closest) { continue; }
+		FHitResult Hit;
+		if (GetWorld()->LineTraceSingleByChannel(Hit,Origin,It->GetActorLocation(),ECC_Visibility,Query) &&
+			Hit.GetActor()!=*It) { continue; }
+		Pick = *It;
+		Closest = Distance;
+	}
+	if (Pick)
+	{
+		DroneTime = 1.45f;
+		DrawPulse(*GetWorld(), Origin, Pick->GetActorLocation(), true);
+		Pick->ReceivePulse(*this, DronePower(Rank));
 	}
 }
 
@@ -352,8 +454,7 @@ int32 AStarlightCharacter::ReserveSize() const { return CellsAt(Level(EStarlight
 float AStarlightCharacter::ReloadSeconds() const { return ReloadAt(Level(EStarlightUpgrade::Reload)); }
 float AStarlightCharacter::PassiveEnergyPerSecond() const
 {
-	return (CollectorYield(Level(EStarlightUpgrade::Collector)) + RelayYield(Level(EStarlightUpgrade::Relay)))
-		/ HarvestInterval * (SyncTime > 0.f ? 2.f : 1.f);
+	return HarvestAmount() / HarvestInterval * (SyncTime > 0.f ? 2.f : 1.f);
 }
 
 int32 AStarlightCharacter::ZoneGoal(int32 ZoneIndex)
@@ -427,8 +528,9 @@ void AStarlightCharacter::Fire()
 	if (!IsPlaying() || bShopOpen || bComplete || IsReloading()) { return; }
 	if (Ammo <= 0) { Reload(); return; }
 	const float Now = GetWorld()->GetTimeSeconds();
-	if (LastShotTime + .27f > Now) { return; }
+	if (LastShotTime + ShotInterval(Level(EStarlightUpgrade::Haste)) > Now) { return; }
 	LastShotTime = Now;
+	++Shots;
 	--Ammo;
 	ShotFlash = 1.f;
 	SetReloadLight(false);
@@ -457,7 +559,9 @@ void AStarlightCharacter::Fire()
 	if (AStarlightCrystal* Crystal = Cast<AStarlightCrystal>(Hit.GetActor()); IsValid(Crystal) && Crystal->IsAvailable())
 	{
 		const int32 Strength = DamagePerShot();
-		HitCrystal(*Crystal, Strength);
+		const int32 Chance = 8 * Level(EStarlightUpgrade::Resonance);
+		const bool bCritical = Chance && FMath::RandRange(1,100) <= Chance;
+		HitCrystal(*Crystal, bCritical ? 2 * Strength : Strength);
 		if (bComplete) { return; }
 
 		const int32 PierceRank = Level(EStarlightUpgrade::Pierce);
@@ -504,7 +608,7 @@ void AStarlightCharacter::HitCrystal(AStarlightCrystal& Crystal, int32 Strength)
 {
 	if (Crystal.IsSeamLocked())
 	{
-		if (Crystal.IsCore()) { Confirm(TEXT("누적 에너지 580을 모으면 핵의 보호막이 해제됩니다.")); }
+		if (Crystal.IsCore()) { Confirm(TEXT("누적 에너지 3,000을 모으면 핵의 보호막이 해제됩니다.")); }
 		else { Confirm(TEXT("누적 에너지를 모으면 이 광맥을 활성화할 수 있습니다.")); }
 		return;
 	}
@@ -522,6 +626,10 @@ void AStarlightCharacter::CrystalBroken(AStarlightCrystal* Crystal)
 	if (Crystal->IsCore()) { CompleteMission(); return; }
 
 	int32 Reward = Crystal->GetYield();
+	if (Crystal->IsCharged()) { ++ChargedBreaks; Reward *= 2; }
+	if (SurgeTime > 0.f) { Reward += Reward/2; }
+	const int32 Chance = 6 * Level(EStarlightUpgrade::Duplicate);
+	const bool bDuplicate = Chance && FMath::RandRange(1,100) <= Chance;
 	Reward += FMath::RoundToInt(Reward * YieldBoost(Level(EStarlightUpgrade::Yield)) / 100.0);
 	SyncTime = FMath::Max(SyncTime, float(SyncSeconds(Level(EStarlightUpgrade::Sync))));
 	const int32 ComboRank = Level(EStarlightUpgrade::Combo);
@@ -529,6 +637,19 @@ void AStarlightCharacter::CrystalBroken(AStarlightCrystal* Crystal)
 	{
 		ComboTime = ComboWindow(ComboRank);
 		if (++CrystalMarks == 3) { Reward += ChainReward(ComboRank); CrystalMarks = 0; }
+	}
+	if (bDuplicate) { Reward *= 2; }
+	// Only live neighbours on the same tier can carry a root shock.
+	if (Crystal->GetRoomIndex() == 1)
+	{
+		for (TActorIterator<AStarlightCrystal> It(GetWorld()); It; ++It)
+		{
+			if (It->GetRoomIndex()!=1 || !It->IsAvailable() || It->IsSeamLocked() ||
+				It->IsDense()!=Crystal->IsDense() || FVector::DistSquared(It->GetActorLocation(), Crystal->GetActorLocation()) > 225.*225.) { continue; }
+			DrawPulse(*GetWorld(), Crystal->GetActorLocation(), It->GetActorLocation(), true);
+			++RootHits;
+			It->ReceivePulse(*this, It->GetMaxHealth()/4);
+		}
 	}
 	if (AStarlightSpark* Fragment = GetWorld()->SpawnActor<AStarlightSpark>(
 		Crystal->GetActorLocation(), FRotator::ZeroRotator))
@@ -553,7 +674,7 @@ void AStarlightCharacter::CollectEnergy(int32 Amount)
 		Mode->GetSite()->SetHarvestProgress(TotalEnergy);
 	}
 	if (OldTotal < ZoneGoal(2) && TotalEnergy >= ZoneGoal(2)) { Confirm(TEXT("핵 보호막이 해제됐습니다. 발전실의 핵 결정을 파괴하세요.")); }
-	else if (Zone != OldZone) { Confirm(Zone == 1 ? TEXT("온실로 전력을 보냅니다. 바닥 케이블을 따라 연결문으로 이동하세요.") : TEXT("발전실 개방 중 · 누적 580에 핵 보호막 해제")); }
+	else if (Zone != OldZone) { Confirm(Zone == 1 ? TEXT("온실로 전력을 보냅니다. 뿌리로 연결된 결정을 노리세요.") : TEXT("발전실 개방 중 · 빛나는 발전석은 보상 2배")); }
 	else if (OldTotal < GreenhouseSeamGoal && TotalEnergy >= GreenhouseSeamGoal) { Confirm(TEXT("온실 상층의 고농축 광맥이 활성화됐습니다.")); }
 	else if (OldTotal < EntrySeamGoal && TotalEnergy >= EntrySeamGoal) { Confirm(TEXT("정비 구역 안쪽 광맥과 자동 수집기 연구가 열렸습니다.")); }
 }
@@ -576,12 +697,12 @@ void AStarlightCharacter::ToggleShop()
 	}
 }
 
-void AStarlightCharacter::SelectCategory(int32 Index) { if (bShopOpen) { Category = (Index + 5) % 5; } }
+void AStarlightCharacter::SelectCategory(int32 Index) { if (bShopOpen) { Category = (Index + CategoryCount) % CategoryCount; } }
 void AStarlightCharacter::PreviousCategory() { SelectCategory(Category - 1); }
 void AStarlightCharacter::NextCategory() { SelectCategory(Category + 1); }
 void AStarlightCharacter::BuyFirst() { if (bShopOpen) { BuyUpgrade(Category * 3); } }
 void AStarlightCharacter::BuySecond() { if (bShopOpen) { BuyUpgrade(Category * 3 + 1); } }
-void AStarlightCharacter::BuyThird() { if (bShopOpen) { BuyUpgrade(Category * 3 + 2); } }
+void AStarlightCharacter::BuyThird() { if (bShopOpen && Category*3+2<UpgradeCount) { BuyUpgrade(Category * 3 + 2); } }
 
 EStarlightPurchase AStarlightCharacter::PurchaseStatus(int32 Index) const
 {
@@ -615,6 +736,14 @@ FString AStarlightCharacter::DescribeRankChange(EStarlightUpgrade Upgrade, int32
 	case EStarlightUpgrade::Capacity: return FString::Printf(TEXT("셀당 발사 수  %d → %d발"), MaxAmmoAt(Rank), MaxAmmoAt(Next));
 	case EStarlightUpgrade::Reload: return FString::Printf(TEXT("장전 시간  %.2f → %.2f초"), ReloadAt(Rank), ReloadAt(Next));
 	case EStarlightUpgrade::Reserve: return FString::Printf(TEXT("예비 셀 한도  %d → %d개"), CellsAt(Rank), CellsAt(Next));
+	case EStarlightUpgrade::Haste: return FString::Printf(TEXT("발사 간격  %.3f → %.3f초"), ShotInterval(Rank), ShotInterval(Next));
+	case EStarlightUpgrade::Resonance: return FString::Printf(TEXT("두 배 타격 확률  %d%% → %d%%"), Rank*8, Next*8);
+	case EStarlightUpgrade::Regen: return FString::Printf(TEXT("예비 셀 1개 재생  ·  %d초마다"), CellPeriod(Next));
+	case EStarlightUpgrade::Regrowth: return FString::Printf(TEXT("재생 시간 단축  %d%% → %d%%"), Rank*12, Next*12);
+	case EStarlightUpgrade::Duplicate: return FString::Printf(TEXT("두 배 회수 확률  %d%% → %d%%"), Rank*6, Next*6);
+	case EStarlightUpgrade::Surge: return FString::Printf(TEXT("과충전 지속 시간  %d초"), SurgeDuration(Next));
+	case EStarlightUpgrade::Drone: return FString::Printf(TEXT("드론 타격량  %d  ·  탐색 반경 %.1f m"), DronePower(Next), 5.4f+.6f*Next);
+	case EStarlightUpgrade::Amplifier: return FString::Printf(TEXT("자동 생산 배율  %.2f → %.2f배"), 1.f+.35f*Rank, 1.f+.35f*Next);
 	default: return FString();
 	}
 }
@@ -636,7 +765,11 @@ bool AStarlightCharacter::BuyUpgrade(int32 Index)
 	Energy -= Item.PriceAt(Rank);
 	++Rank;
 	ResearchVoice->Play();
-	if (Index == static_cast<int32>(EStarlightUpgrade::Bridge))
+	if (Index == static_cast<int32>(EStarlightUpgrade::Drone))
+	{
+		DroneBody->SetVisibility(true, true);
+	}
+	else if (Index == static_cast<int32>(EStarlightUpgrade::Bridge))
 	{
 		if (const AStarlightGameMode* Mode = GetStarlightMode(); Mode && Mode->GetSite()) { Mode->GetSite()->SetBridgeEnabled(); }
 	}

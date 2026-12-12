@@ -271,7 +271,7 @@ void DrawArrival(const FDisplay& UI, float W, float H, const AStarlightCharacter
 			UI.Diamond(X+8,Y+16,10,Alpha(Ice,K));
 			UI.Label(X+33,Y+4,TEXT("구역 01    /    궤도 정비창"),Alpha(Ice,K),13,true);
 			UI.Label(X,Y+33,TEXT("정비 구역"),Alpha(Snow,K),28,true);
-			UI.Label(X,Y+87,TEXT("누적 에너지 115를 모아 온실 연결문을 여세요."),Alpha(Snow,K),13);
+			UI.Label(X,Y+87,TEXT("누적 에너지 200를 모아 온실 연결문을 여세요."),Alpha(Snow,K),13);
 		}
 	}
 	const float Flash=A<.75f ? FMath::SmoothStep(.32f,.75f,A) : 1-FMath::SmoothStep(.75f,1.3f,A);

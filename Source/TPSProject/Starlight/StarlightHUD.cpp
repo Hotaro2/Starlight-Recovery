@@ -26,15 +26,17 @@ namespace
 	const FLinearColor Mint(.24f,.97f,.69f);
 	const FLinearColor Amber(1.f,.68f,.25f);
 	const FLinearColor ZoneColors[] = {Ice, Mint, Amber};
-	const FLinearColor SchoolColors[] = {Ice, Iris, Mint, Amber, FLinearColor(.36f,.61f,1.f)};
+	const FLinearColor SchoolColors[] = {Ice, Iris, Mint, Amber, FLinearColor(.36f,.61f,1.f), Amber, Mint, Iris};
 	FLinearColor Alpha(FLinearColor Color, float Opacity) { Color.A = Opacity; return Color; }
 
-	const TCHAR* Categories[] = {TEXT("광선 장비"), TEXT("자원 회수"), TEXT("자동 생산"), TEXT("현장 탐사"), TEXT("셀 장비")};
+	const TCHAR* Categories[] = {TEXT("광선 장비"), TEXT("자원 회수"), TEXT("자동 생산"), TEXT("현장 탐사"), TEXT("셀 장비"), TEXT("광선 제어"), TEXT("결정 연구"), TEXT("궤도 기술")};
 	const TCHAR* Rooms[] = {TEXT("정비 구역"), TEXT("온실 채집장"), TEXT("발전실")};
 	const TCHAR* Objectives[] = {TEXT("온실 연결문 열기"),TEXT("발전실 열기"),TEXT("핵 보호막 해제")};
 	const FName CloseButton(TEXT("CloseResearch"));
 	const FName RetryButton(TEXT("RetryShift"));
-	const FName Tabs[] = {TEXT("Track1"), TEXT("Track2"), TEXT("Track3"), TEXT("Track4"), TEXT("Track5")};
+	const FName Tabs[] = {TEXT("Track1"), TEXT("Track2"), TEXT("Track3"), TEXT("Track4"), TEXT("Track5"), TEXT("Track6"), TEXT("Track7"), TEXT("Track8")};
+	static_assert(UE_ARRAY_COUNT(Tabs)==AStarlightCharacter::CategoryCount &&
+		UE_ARRAY_COUNT(Categories)==UE_ARRAY_COUNT(Tabs) && UE_ARRAY_COUNT(SchoolColors)==UE_ARRAY_COUNT(Tabs));
 	const FName Offers[] = {TEXT("Offer1"), TEXT("Offer2"), TEXT("Offer3")};
 
 	struct FHitTarget
@@ -257,7 +259,7 @@ namespace
 		const AStarlightSite* Site = Mode ? Mode->GetSite() : nullptr;
 		FString Goal = Zone == 2 && Total >= Target ? TEXT("핵 결정 파괴") : Objectives[Zone];
 		FString Value = FString::Printf(TEXT("%d / %d"), FMath::Min(Total,Target), Target);
-		float Fraction = float(Total-Start)/(Target-Start);
+		float Fraction = FMath::Clamp(float(Total-Start)/(Target-Start),0.f,1.f);
 		if (Zone == 1 && Site && Site->IsGreenhouseOpening())
 		{
 			const int32 Lit = Site->GetPoweredCablePairs();
@@ -334,7 +336,7 @@ namespace
 		}
 		if (Pilot.IsReloading() || Ammo==0)
 		{
-			UI.Label(X+17,Y+84,Pilot.IsReloading() ? TEXT("장전 중") : TEXT("셀 보급 필요"),Amber,11,true);
+			UI.Label(X+17,Y+84,Pilot.IsReloading() ? TEXT("장전 중") : (Pilot.GetCells()>0 ? TEXT("R로 장전") : TEXT("셀 보급 필요")),Amber,11,true);
 			if (Pilot.IsReloading()) { UI.Track(X+85,Y+92,150,5,Pilot.ReloadProgress(),Amber); }
 		}
 		else
@@ -375,6 +377,22 @@ namespace
 		const auto Dot = [&](float U,float V,float R){ UI.Arc(X+S*U,Y+S*V,S*R,S*R,Tint,1.55f); };
 		switch (Kind)
 		{
+		case EStarlightUpgrade::Haste:
+			for (int I=-1; I<=1; ++I) { L(I*8-3,-8,I*8+3,0); L(I*8+3,0,I*8-3,8); } break;
+		case EStarlightUpgrade::Resonance:
+			Dot(0,0,10); UI.Diamond(X,Y,7*S,Tint); L(-13,0,-7,0); L(7,0,13,0); break;
+		case EStarlightUpgrade::Regen:
+			Dot(0,0,12); L(-6,0,6,0); L(0,-6,0,6); break;
+		case EStarlightUpgrade::Regrowth:
+			UI.Arc(X,Y,12*S,12*S,Tint,2,-40,295); UI.Gem(X,Y,7*S,Tint); L(10,-8,11,-2); break;
+		case EStarlightUpgrade::Duplicate:
+			UI.Gem(X-5*S,Y+3*S,8*S,Tint); UI.Gem(X+5*S,Y-3*S,8*S,Snow); break;
+		case EStarlightUpgrade::Surge:
+			L(3,-13,-8,1); L(-8,1,6,1); L(6,1,-3,13); break;
+		case EStarlightUpgrade::Drone:
+			UI.Arc(X,Y,14*S,7*S,Tint,2); UI.Diamond(X,Y,9*S,Tint); Dot(11,-5,3); break;
+		case EStarlightUpgrade::Amplifier:
+			Dot(0,0,5); Dot(0,0,10); L(-12,8,12,-8); L(5,-9,12,-8); L(12,-8,10,-2); break;
 		case EStarlightUpgrade::Power:
 			UI.Diamond(X+4*S,Y-4*S,S*10,Tint); L(-12,8,-3,-1); L(-8,12,1,3); L(-12,1,-8,-3); break;
 		case EStarlightUpgrade::Chain:
@@ -541,38 +559,47 @@ namespace
 		int32 Total=0, Limit=0;
 		for (int32 Index=0; Index<UE_ARRAY_COUNT(Categories); ++Index)
 		{
-			const float Row=Y+137+Index*57;
+			const float Row=Y+134+Index*41;
 			const bool bSelected=Index==Category;
-			const bool bHover=UI.IsOver(X+22,Row,237,50);
+			const bool bHover=UI.IsOver(X+22,Row,237,38);
 			const FLinearColor C=SchoolColors[Index];
 			if (bSelected)
 			{
-				UI.Fade(X+22,Row,237,50,Alpha(C,.24f),Alpha(C,.06f),9);
-				UI.Box(X+22,Row+10,3,30,1.5f,C);
+				UI.Fade(X+22,Row,237,38,Alpha(C,.24f),Alpha(C,.06f),9);
+				UI.Box(X+22,Row+6,3,26,1.5f,C);
 			}
-			else if (bHover) { UI.Box(X+22,Row,237,50,9,Raised); }
-			DrawSymbol(UI,X+49,Row+25,static_cast<EStarlightUpgrade>(Index*3),C,.81f);
-			UI.Label(X+77,Row+13,Categories[Index],bSelected || bHover ? Snow : Fog,14,true);
+			else if (bHover) { UI.Box(X+22,Row,237,38,9,Raised); }
+			DrawSymbol(UI,X+49,Row+19,static_cast<EStarlightUpgrade>(Index*3),C,.81f);
+			UI.Label(X+77,Row+7,Categories[Index],bSelected || bHover ? Snow : Fog,14,true);
 			const int32 Count=Available(Pilot,Index);
 			if (Count>0)
 			{
-				UI.Box(X+214,Row+13,25,24,8,Alpha(Mint,.12f));
-				UI.Label(X+226,Row+15,FString::FromInt(Count),Mint,11,true,true);
+				UI.Box(X+214,Row+7,25,24,8,Alpha(Mint,.12f));
+				UI.Label(X+226,Row+9,FString::FromInt(Count),Mint,11,true,true);
 			}
-			UI.HitBox(X+22,Row,237,50,Tabs[Index]);
+			UI.HitBox(X+22,Row,237,38,Tabs[Index]);
 			for (int32 Slot=0; Slot<3; ++Slot)
 			{
 				const int32 I=Index*3+Slot;
+				if (I >= AStarlightCharacter::UpgradeCount) { break; }
 				Total+=Pilot.Level(static_cast<EStarlightUpgrade>(I));
 				Limit+=AStarlightCharacter::UpgradeAt(I).MaxRank;
 			}
 		}
-		UI.Rect(X+34,Y+427,212,1,Stroke);
-		UI.Label(X+34,Y+447,TEXT("전체 연구 진행도"),Fog,11);
-		UI.Label(X+209,Y+447,FString::Printf(TEXT("%d / %d"),Total,Limit),Amber,11,true,true);
-		UI.Track(X+34,Y+481,212,5,float(Total)/Limit,Iris);
+		UI.Rect(X+34,Y+463,212,1,Stroke);
+		UI.Label(X+34,Y+467,TEXT("전체 연구 진행도"),Fog,11);
+		UI.Label(X+209,Y+467,FString::Printf(TEXT("%d / %d"),Total,Limit),Amber,11,true,true);
+		UI.Track(X+34,Y+492,212,5,float(Total)/Limit,Iris);
 		for (int32 Row=0; Row<3; ++Row)
 		{
+			if (Category*3+Row >= AStarlightCharacter::UpgradeCount)
+			{
+				UI.PanelAt(X+284,Y+378,678,110,Panel,Stroke);
+				Constellation(UI,X+643,Y+427,.95f,Pilot.GetElapsed());
+				UI.Label(X+312,Y+397,TEXT("자동 생산 현황"),Iris,13,true);
+				UI.Label(X+312,Y+438,FString::Printf(TEXT("초당 %.1f   ·   누적 생산 %d"),Pilot.PassiveEnergyPerSecond(),Pilot.GetPassiveTotal()),Snow,13,true);
+				break;
+			}
 			DrawOffer(UI,Pilot,Category*3+Row,Row,X+284,Y+136+Row*121);
 		}
 		UI.Rect(X+24,Y+511,938,1,Stroke);
@@ -598,7 +625,7 @@ namespace
 		Constellation(UI,Mid+245,Y+66,-.64f,Pilot.GetElapsed());
 		UI.Emblem(Mid,Y+61,37,Amber,Pilot.GetElapsed());
 		UI.Label(Mid,Y+111,TEXT("임무 완료"),Amber,13,true,true);
-		UI.Label(Mid,Y+137,TEXT("온실 전력 복구 성공"),Snow,25,true,true);
+		UI.Label(Mid,Y+137,TEXT("발전실 핵 결정 회수 완료"),Snow,25,true,true);
 		for (int32 I=0; I<3; ++I)
 		{
 			const float X=Mid+(I-1)*158;
@@ -606,6 +633,8 @@ namespace
 			UI.Label(X+3,Y+203,Rooms[I],Fog,11,true,true);
 		}
 		UI.Rect(Mid-236,Y+238,472,1,Stroke);
+		UI.Label(Mid,Y+305,FString::Printf(TEXT("조각 회수 %s    ·    자동 생산 %s"),
+			*Number(Pilot.GetRecoveredTotal()),*Number(Pilot.GetPassiveTotal())),Fog,10,true,true);
 		UI.Rect(Mid,Y+258,1,47,Stroke);
 		UI.Label(Mid-119,Y+251,TEXT("누적 에너지"),Fog,11,false,true);
 		UI.Label(Mid-119,Y+273,Number(Pilot.GetTotalEnergy()),Iris,21,true,true);
@@ -764,6 +793,17 @@ int32 SStarlightOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 	DrawWeapon(UI, *Pilot, W, H);
 	DrawControls(UI, *Pilot, H);
 
+	if (Pilot->Level(EStarlightUpgrade::Surge))
+	{
+		const float Time = Pilot->GetSurgeTime();
+		UI.PanelAt(W-241,122,217,38,Panel,Time>0 ? Amber : Stroke);
+		UI.Label(W-132,130,Time>0 ? FString::Printf(TEXT("과충전 +50%%   %.1f초"),Time) :
+			FString::Printf(TEXT("과충전   %d / 6"),Pilot->GetSurgeCharge()),Time>0 ? Amber : Iris,12,true,true);
+	}
+	if (Pilot->Level(EStarlightUpgrade::Regen) && Pilot->GetCells() < Pilot->ReserveSize())
+	{
+		UI.Track(W-122,H-56,78,3,Pilot->GetRegenProgress(),Mint);
+	}
 	const int32 Survey = Pilot->Level(EStarlightUpgrade::Survey);
 	if (Survey > 0)
 	{
@@ -771,7 +811,7 @@ int32 SStarlightOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		const double RangeSquared = FMath::Square(450.0 + 180 * Survey);
 		for (TActorIterator<AStarlightCrystal> It(Pilot->GetWorld()); PC && It; ++It)
 		{
-			if (!It->IsAvailable() || It->IsSeamLocked() || (!It->IsDense() && It->GetYield() < 24) ||
+			if (!It->IsAvailable() || It->IsSeamLocked() || (!It->IsDense() && It->GetYield() < 16) ||
 				FVector::DistSquared(It->GetActorLocation(), Pilot->GetActorLocation()) > RangeSquared) { continue; }
 			FVector2D Screen;
 			if (PC->ProjectWorldLocationToScreen(It->GetActorLocation() + FVector(0, 0, 87), Screen))
@@ -802,7 +842,7 @@ int32 SStarlightOverlay::OnPaint(const FPaintArgs& Args, const FGeometry& Geomet
 		const bool bProtected = Crystal->IsSeamLocked();
 		const float X = Mid - 114;
 		const float Y = Crystal->IsCore() ? 25.f : MidY + 31;
-		const FLinearColor Tint = bProtected && Crystal->IsCore() ? Ice :
+		const FLinearColor Tint = Crystal->IsCharged() ? Ice : bProtected && Crystal->IsCore() ? Ice :
 			(bProtected || Crystal->IsCore() || Crystal->IsDense() ? Amber : ZoneColors[Pilot->GetZone()]);
 		UI.PanelAt(X, Y, 228, 53, Panel, Alpha(Tint,.52f));
 		UI.Label(X + 12, Y + 7, Crystal->GetMineralName(), Snow, 12, true);
@@ -895,6 +935,9 @@ void AStarlightHUD::NotifyHitBoxClick(FName BoxName)
 	}
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Offers); ++Index)
 	{
-		if (BoxName == Offers[Index]) { Pilot->BuyUpgrade(Pilot->GetCategory() * 3 + Index); return; }
+		if (BoxName != Offers[Index]) { continue; }
+		const int32 Offer = Pilot->GetCategory() * 3 + Index;
+		if (Offer < AStarlightCharacter::UpgradeCount) { Pilot->BuyUpgrade(Offer); }
+		return;
 	}
 }

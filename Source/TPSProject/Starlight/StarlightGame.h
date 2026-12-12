@@ -17,6 +17,9 @@ enum class EStarlightUpgrade : uint8
 	Collector, Relay, Sync,
 	Boost, Bridge, Survey,
 	Capacity, Reload, Reserve,
+	Haste, Resonance, Regen,
+	Regrowth, Duplicate, Surge,
+	Drone, Amplifier,
 	Count
 };
 
@@ -66,6 +69,16 @@ public:
 	float ReloadSeconds() const;
 	int32 DamagePerShot() const;
 	float PassiveEnergyPerSecond() const;
+	float GetSurgeTime() const { return SurgeTime; }
+	int32 GetSurgeCharge() const { return SurgeCharge; }
+	int32 GetPassiveTotal() const { return PassiveTotal; }
+	int32 GetRecoveredTotal() const { return RecoveredTotal; }
+	int32 GetRootHits() const { return RootHits; }
+	int32 GetChargedBreaks() const { return ChargedBreaks; }
+	int32 GetFragments() const { return Fragments; }
+	int32 GetShots() const { return Shots; }
+	float RegrowSeconds(bool bDense) const;
+	float GetRegenProgress() const;
 	int32 MaxAmmoAt(int32 Rank) const;
 	int32 CellsAt(int32 Rank) const;
 	float ReloadAt(int32 Rank) const;
@@ -93,7 +106,9 @@ public:
 	const class AStarlightGameMode* GetStarlightMode() const;
 	static const FStarlightUpgrade& UpgradeAt(int32 Index);
 	static int32 ZoneGoal(int32 ZoneIndex);
-	static constexpr int32 GreenhouseSeamGoal = 245;
+	static constexpr int32 UpgradeCount = static_cast<int32>(EStarlightUpgrade::Count);
+	static constexpr int32 CategoryCount = (UpgradeCount + 2) / 3;
+	static constexpr int32 GreenhouseSeamGoal = 500;
 	static constexpr int32 EntrySeamGoal = 40;
 	FString DescribeRankChange(EStarlightUpgrade Upgrade, int32 Rank) const;
 	EStarlightPurchase PurchaseStatus(int32 Index) const;
@@ -144,6 +159,9 @@ private:
 	int32 MusicRoom = -2;
 	float LastMusicChange = -10.f;
 
+	void UpdateAutomation(float Delta);
+	void UpdateDrone(float Delta);
+	int32 HarvestAmount() const;
 	void StartAim();
 	void EndAim();
 	void StartSupply();
@@ -169,6 +187,20 @@ private:
 	UPROPERTY()
 	TObjectPtr<UStaticMeshComponent> RecoveryFlask;
 	FTimerHandle FlaskPulseTimer;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> DroneBody;
+	UPROPERTY()
+	TObjectPtr<UStaticMeshComponent> DroneRing;
+	float DroneTime = 0.f;
+	float RegenTime = 0.f;
+	float SurgeTime = 0.f;
+	int32 SurgeCharge = 0;
+	int32 PassiveTotal = 0;
+	int32 RecoveredTotal = 0;
+	int32 RootHits = 0;
+	int32 ChargedBreaks = 0;
+	int32 Fragments = 0;
+	int32 Shots = 0;
 
 	FTimerHandle ReloadTimer;
 	TArray<int32> Upgrades;
