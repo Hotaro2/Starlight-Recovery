@@ -283,6 +283,9 @@ void AStarlightCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindKey(EKeys::Two, IE_Pressed, this, &AStarlightCharacter::BuySecond);
 	Input->BindKey(EKeys::Three, IE_Pressed, this, &AStarlightCharacter::BuyThird);
 	Input->BindKey(EKeys::Enter, IE_Pressed, this, &AStarlightCharacter::RestartMission);
+#if WITH_EDITOR
+	Input->BindKey(EKeys::J, IE_Pressed, this, &AStarlightCharacter::GrantTestEnergy);
+#endif
 }
 
 const AStarlightGameMode* AStarlightCharacter::GetStarlightMode() const
@@ -657,6 +660,15 @@ void AStarlightCharacter::CrystalBroken(AStarlightCrystal* Crystal)
 		Fragment->Initialize(*this, Reward);
 	}
 }
+
+#if WITH_EDITOR
+void AStarlightCharacter::GrantTestEnergy()
+{
+	if (!IsPlaying() || bComplete) { return; }
+	Confirm(TEXT("테스트 · 에너지 +100"));
+	CollectEnergy(100);
+}
+#endif
 
 void AStarlightCharacter::CollectEnergy(int32 Amount)
 {

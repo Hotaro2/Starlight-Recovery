@@ -709,6 +709,9 @@ FReply SStarlightOverlay::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& 
 		else if (Key == EKeys::One) { Owner->NotifyHitBoxClick(Offers[0]); }
 		else if (Key == EKeys::Two) { Owner->NotifyHitBoxClick(Offers[1]); }
 		else if (Key == EKeys::Three) { Owner->NotifyHitBoxClick(Offers[2]); }
+#if WITH_EDITOR
+		else if (Key == EKeys::J) { Pilot->GrantTestEnergy(); }
+#endif
 		else { return FReply::Unhandled(); }
 		return FReply::Handled();
 	}

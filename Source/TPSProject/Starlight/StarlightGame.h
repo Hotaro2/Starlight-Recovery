@@ -120,6 +120,9 @@ public:
 	void ReceiveFragment(int32 Amount);
 
 	void CollectEnergy(int32 Amount);
+#if WITH_EDITOR
+	void GrantTestEnergy();
+#endif
 	void CrystalBroken(AStarlightCrystal* Crystal);
 	void CompleteMission();
 	void ShowMissionResults();
